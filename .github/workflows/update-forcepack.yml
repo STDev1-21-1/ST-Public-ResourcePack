@@ -1,0 +1,47 @@
+name: Update Velocity ForcePack
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-velocity-forcepack
+  cancel-in-progress: false
+
+jobs:
+  reload:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.release.prerelease == false &&
+       contains(github.event.release.assets.*.name, 'STServerPack.zip'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Reload ForcePack on the Velocity proxy
+        env:
+          PANEL_URL: ${{ secrets.PANEL_URL }}
+          PANEL_API_KEY: ${{ secrets.PANEL_API_KEY }}
+          PROXY_SERVER_ID: ${{ secrets.PROXY_SERVER_ID }}
+        run: |
+          set -euo pipefail
+
+          for secret in PANEL_URL PANEL_API_KEY PROXY_SERVER_ID; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $secret"
+              exit 1
+            fi
+          done
+
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 30 \
+            --request POST "${PANEL_URL%/}/api/client/servers/${PROXY_SERVER_ID}/command" \
+            --header "Authorization: Bearer ${PANEL_API_KEY}" \
+            --header "Accept: Application/vnd.pterodactyl.v1+json" \
+            --header "Content-Type: application/json" \
+            --data '{"command":"vforcepack reload"}'
+
+          echo "ForcePack reload command sent to the Velocity proxy."
